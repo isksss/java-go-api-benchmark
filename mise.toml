@@ -1,0 +1,80 @@
+[settings]
+experimental = true
+
+[tools]
+go = "1.27.5"
+java = "temurin-25.0.5.1+2"
+sqlc = "1.31.1"
+k6 = "2.4.0"
+gradle = "9.9.3"
+pitchfork = "2.38.0"
+
+[env]
+DB_HOST = "localhost"
+DB_PORT = "55432"
+DB_NAME = "swms"
+DB_USER = "swms"
+DB_PASSWORD = "swms"
+DB_POOL_SIZE = "50"
+JWT_SECRET = "local-dev-secret-0123456789abcdef0123456789"
+PORT = "8080"
+TZ = "UTC"
+PGPASSWORD = "swms"
+
+# ローカル開発・契約テスト用のPostgreSQL（計測環境では使わない）
+[daemons.postgres]
+image = "postgres:18.7"
+command = ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "max_connections=200"]
+port = 55432
+container_port = 5432
+proxy = false
+env = { POSTGRES_USER = "swms", POSTGRES_PASSWORD = "swms", POSTGRES_DB = "swms" }
+volumes = ["./db/init:/docker-entrypoint-initdb.d"]
+ready_cmd = "{{ runtime }} exec {{ container }} pg_isready -U swms -d swms"
+
+[tasks."db:psql"]
+description = "ローカルDBにpsqlで接続する"
+daemons = ["postgres"]
+run = 'docker exec -it $(docker ps -q --filter name=postgres --filter name=java-go-api-benchmark) psql -U swms -d swms'
+
+[tasks."db:reset"]
+description = "ローカルDBに契約テスト用の small データを入れ直す"
+daemons = ["postgres"]
+run = 'docker exec -i $(docker ps -q --filter name=postgres --filter name=java-go-api-benchmark) psql -q -v ON_ERROR_STOP=1 -U swms -d swms < db/small.sql > /dev/null'
+
+[tasks."test:contract"]
+description = "起動中の実装（BASE_URL、既定 http://localhost:8080）に契約テストを流す"
+daemons = ["postgres"]
+dir = "contract-test"
+run = "go test -count=1 ./..."
+
+[tasks."go:sqlc"]
+description = "sqlc でクエリのコードを生成する（DB が必要）"
+daemons = ["postgres"]
+dir = "go"
+run = "sqlc generate"
+
+[tasks."go:build"]
+description = "Go の全実装をビルドする（bin/ に出力）"
+dir = "go"
+run = "go build -o bin/ ./cmd/..."
+
+[tasks."test:contract:go"]
+description = "Go の全実装（または引数で指定した実装）を順に起動して契約テストを流す"
+daemons = ["postgres"]
+run = "scripts/contract-go.sh"
+
+[tasks."java:build"]
+description = "Java の全実装をビルドする（java/*/build/libs/ に実行可能JAR）"
+dir = "java"
+run = "./gradlew bootJar"
+
+[tasks."test:contract:java"]
+description = "Java の全実装（または引数で指定した実装）を順に起動して契約テストを流す"
+daemons = ["postgres"]
+run = "scripts/contract-java.sh"
+
+[tasks."sql:calls"]
+description = "実装（引数で起動コマンドを指定）に契約テストを流し、発行した SQL と回数を出す"
+daemons = ["postgres"]
+run = "scripts/sql-calls.sh"
