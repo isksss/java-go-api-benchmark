@@ -1,0 +1,13 @@
+                    check                    | ng 
+---------------------------------------------+----
+ 1 on_hand = スナップショット + 計測中の受払 |  0
+ 2 allocated = ALLOCATED の引当の合計        |  0
+ 3 SHIPPED は shipped = allocated = ordered  |  0
+ 4 CANCELLED に引当が残っていない            |  0
+ 5 COMPLETED の入荷は received = planned     |  0
+
+ created_orders | created_plans 
+----------------+---------------
+          71160 |          5249
+
+k6 の登録成功: 出荷指示 71160 件、入荷予定 5249 件

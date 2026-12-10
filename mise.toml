@@ -21,15 +21,29 @@ PORT = "8080"
 TZ = "UTC"
 PGPASSWORD = "swms"
 
-# ローカル開発・契約テスト用のPostgreSQL（計測環境では使わない）
+# ローカル開発・契約テスト・ローカル負荷試験用のPostgreSQL（AWS の計測環境では使わない）
+# 設定は docs/08 の値をローカル（Docker に 16GB）に合わせて縮めたもの。
+# /dev/shm が 64MB しかないので、共有メモリは mmap にする（パラレルクエリが失敗しないように）。
+# データは名前付きボリューム swms-pgdata に置く（large データを再起動で失わないように）。
 [daemons.postgres]
 image = "postgres:18.7"
-command = ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "max_connections=200"]
+command = ["postgres",
+  "-c", "shared_preload_libraries=pg_stat_statements",
+  "-c", "max_connections=200",
+  "-c", "shared_buffers=4GB",
+  "-c", "effective_cache_size=10GB",
+  "-c", "work_mem=16MB",
+  "-c", "maintenance_work_mem=1GB",
+  "-c", "max_wal_size=16GB",
+  "-c", "checkpoint_timeout=15min",
+  "-c", "synchronous_commit=on",
+  "-c", "random_page_cost=1.1",
+  "-c", "dynamic_shared_memory_type=mmap"]
 port = 55432
 container_port = 5432
 proxy = false
 env = { POSTGRES_USER = "swms", POSTGRES_PASSWORD = "swms", POSTGRES_DB = "swms" }
-volumes = ["./db/init:/docker-entrypoint-initdb.d"]
+volumes = ["./db/init:/docker-entrypoint-initdb.d", "swms-pgdata:/var/lib/postgresql"]
 ready_cmd = "{{ runtime }} exec {{ container }} pg_isready -U swms -d swms"
 
 [tasks."db:psql"]
