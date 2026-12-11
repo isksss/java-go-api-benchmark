@@ -1,0 +1,43 @@
+# ---- 負荷生成VM: k6・データ生成（Go）・psql・Prometheus ----
+apt-get install -y postgresql-client python3 prometheus
+
+# k6（docs/08 のバージョン）
+curl -fsSL https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-amd64.tar.gz \
+  | tar -xz -C /usr/local/bin --strip-components=1 k6-v2.4.0-linux-amd64/k6
+k6 version
+
+# Go（datagen を動かすため）
+curl -fsSL https://go.dev/dl/go1.27.5.linux-amd64.tar.gz | tar -xz -C /usr/local
+ln -sf /usr/local/go/bin/go /usr/local/bin/go
+go version
+
+# Prometheus: 3台の node_exporter を集める（UI は ssh -L 9090:localhost:9090 で見る）
+cat >/etc/prometheus/prometheus.yml <<'EOF'
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ['loadgen:9100', 'api:9100', 'db:9100']
+EOF
+cat >/etc/default/prometheus <<'EOF'
+ARGS="--storage.tsdb.retention.time=30d"
+EOF
+systemctl restart prometheus
+
+# APIサーバー・DB を操作するための鍵
+install -m 600 -o ubuntu -g ubuntu /dev/stdin /home/ubuntu/.ssh/id_ed25519 <<'EOF'
+${internal_private_key}
+EOF
+cat >/home/ubuntu/.ssh/config <<'EOF'
+Host api db
+  User ubuntu
+  StrictHostKeyChecking accept-new
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%r@%h
+  ControlPersist 10m
+EOF
+chown ubuntu:ubuntu /home/ubuntu/.ssh/config
+chmod 600 /home/ubuntu/.ssh/config
+
+touch /var/lib/swms-ready

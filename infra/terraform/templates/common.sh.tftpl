@@ -1,0 +1,55 @@
+#!/bin/bash
+# 3台共通の初期設定（docs/08「環境」）。cloud-init が root で1回だけ実行する。
+# 進み具合: /var/log/swms-setup.log、終わると /var/lib/swms-ready ができる。
+set -euxo pipefail
+exec > >(tee -a /var/log/swms-setup.log) 2>&1
+export DEBIAN_FRONTEND=noninteractive
+
+hostnamectl set-hostname ${role}
+cat >>/etc/hosts <<'EOF'
+${loadgen_ip} loadgen
+${api_ip} api
+${db_ip} db
+EOF
+
+# カーネルとファイルディスクリプタの上限
+cat >/etc/sysctl.d/90-swms.conf <<'EOF'
+net.core.somaxconn = 4096
+net.ipv4.ip_local_port_range = 10000 65000
+EOF
+sysctl --system
+cat >/etc/security/limits.d/90-swms.conf <<'EOF'
+* soft nofile 65535
+* hard nofile 65535
+EOF
+mkdir -p /etc/systemd/system.conf.d
+cat >/etc/systemd/system.conf.d/90-swms.conf <<'EOF'
+[Manager]
+DefaultLimitNOFILE=65535
+EOF
+systemctl daemon-reexec
+
+apt-get update
+apt-get install -y ca-certificates curl git jq iperf3 sysstat prometheus-node-exporter
+systemctl enable --now prometheus-node-exporter
+
+# 負荷生成VMからの操作用の鍵
+echo '${internal_public_key}' >>/home/ubuntu/.ssh/authorized_keys
+
+# アプリ・データ生成・計測スクリプトが読む接続情報
+cat >/etc/swms.env <<'EOF'
+DB_HOST=${db_ip}
+DB_PORT=5432
+DB_NAME=swms
+DB_USER=swms
+DB_PASSWORD=${db_password}
+DB_POOL_SIZE=50
+JWT_SECRET=${jwt_secret}
+PORT=8080
+TZ=UTC
+EOF
+chmod 644 /etc/swms.env
+
+git clone '${repo_url}' /opt/swms
+git -C /opt/swms checkout '${repo_ref}'
+chown -R ubuntu:ubuntu /opt/swms
