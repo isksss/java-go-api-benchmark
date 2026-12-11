@@ -1,3 +1,9 @@
 data/
 results/**/*.json
 results/**/*.log
+
+# Terraform（state にパスワード・秘密鍵が入る）
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/*.tfvars

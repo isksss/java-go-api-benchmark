@@ -1,0 +1,31 @@
+# ---- DB VM: PostgreSQL 18.7 ----
+# docs/08「PostgreSQL の設定」の値で起動する。ローカルと同じ公式イメージを --network host で動かす。
+# データはルートボリューム（gp3 16,000 IOPS / 1,000 MB/s）の /var/lib/swms-pg に置く。
+apt-get install -y docker.io postgresql-client
+systemctl enable --now docker
+usermod -aG docker ubuntu
+
+docker run -d --name postgres --restart unless-stopped --network host --shm-size 16g \
+  -v /var/lib/swms-pg:/var/lib/postgresql \
+  -v /opt/swms/db/init:/docker-entrypoint-initdb.d:ro \
+  -e POSTGRES_USER=swms -e 'POSTGRES_PASSWORD=${db_password}' -e POSTGRES_DB=swms \
+  postgres:18.7 postgres \
+  -c listen_addresses='*' \
+  -c shared_preload_libraries=pg_stat_statements \
+  -c max_connections=200 \
+  -c shared_buffers=32GB \
+  -c effective_cache_size=96GB \
+  -c work_mem=16MB \
+  -c maintenance_work_mem=2GB \
+  -c max_wal_size=16GB \
+  -c checkpoint_timeout=15min \
+  -c synchronous_commit=on \
+  -c random_page_cost=1.1
+
+until docker exec postgres pg_isready -U swms -d swms; do sleep 2; done
+# 初期化スクリプトが終わって本番の postmaster に切り替わるのを待つ
+sleep 5
+until docker exec postgres pg_isready -U swms -d swms; do sleep 2; done
+docker exec postgres psql -U swms -d swms -c 'SELECT version()'
+
+touch /var/lib/swms-ready
