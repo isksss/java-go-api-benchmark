@@ -1,0 +1,18 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: ../db/init/02_ddl.sql
+    queries: sql/queries.sql
+    # 複数引数の unnest を sqlc 単体では解析できないため、起動中のローカルDBで解析する
+    database:
+      uri: postgresql://swms:swms@localhost:55432/swms
+    analyzer:
+      database: true
+    gen:
+      go:
+        package: db
+        out: internal/repository/sqlcrepo/db
+        sql_package: pgx/v5
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time

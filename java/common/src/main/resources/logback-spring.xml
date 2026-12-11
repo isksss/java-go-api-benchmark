@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ログ（docs/03_API共通仕様.md のログ）。すべて標準出力へ同期出力する（非同期アペンダーは使わない）。
+  - ACCESS: アクセスログ。1リクエスト1行の JSON（メッセージを AccessLogFilter が組み立てる）
+  - それ以外: アプリのログ。WARN 以上だけ（5xx はスタックトレース付きの ERROR）
+-->
+<configuration>
+  <appender name="ACCESS_STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="APP_STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSS'Z',UTC} %-5level [%thread] %logger - %msg%n%ex</pattern>
+    </encoder>
+  </appender>
+
+  <logger name="ACCESS" level="INFO" additivity="false">
+    <appender-ref ref="ACCESS_STDOUT"/>
+  </logger>
+
+  <root level="WARN">
+    <appender-ref ref="APP_STDOUT"/>
+  </root>
+</configuration>
